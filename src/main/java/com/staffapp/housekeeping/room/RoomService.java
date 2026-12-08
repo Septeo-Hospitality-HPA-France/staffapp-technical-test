@@ -1,5 +1,6 @@
 package com.staffapp.housekeeping.room;
 
+import com.staffapp.housekeeping.tenant.CurrentEstablishment;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,8 +29,8 @@ public class RoomService {
      */
     @Transactional(readOnly = true)
     public RoomResponse findById(Long id) {
-        return roomRepository.findById(id)
+        return roomRepository.findByIdAndEstablishmentId(id, CurrentEstablishment.getId())
                 .map(RoomResponse::from)
-                .orElseThrow(() -> new RuntimeException("Room not found: " + id));
+                .orElseThrow(() -> new RoomNotFoundException(id));
     }
 }
