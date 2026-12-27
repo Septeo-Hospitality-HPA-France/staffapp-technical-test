@@ -40,6 +40,13 @@ public class CleaningTask {
         this.comment = comment;
     }
 
+    public void complete() {
+        if (status != Status.IN_PROGRESS) {
+            throw new IllegalStateException("Only an in-progress task can be terminated");
+        }
+        status = Status.DONE;
+    }
+
     public Long getId() { return id; }
     public Room getRoom() { return room; }
     public LocalDate getScheduledDate() { return scheduledDate; }

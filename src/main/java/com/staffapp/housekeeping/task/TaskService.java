@@ -9,6 +9,7 @@ import com.staffapp.housekeeping.room.RoomRepository;
 import com.staffapp.housekeeping.staff.Staff;
 import com.staffapp.housekeeping.staff.StaffRepository;
 import java.util.List;
+import java.time.Instant;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 
@@ -24,6 +25,20 @@ public class TaskService {
         this.roomRepository = roomRepository;
         this.staffRepository = staffRepository;
         this.taskRepository = taskRepository;
+    }
+
+    @Transactional
+    public CleaningTask terminateTask(Long taskId, Long establishmentId) {
+        CleaningTask task = taskRepository.findByIdAndRoom_Establishment_Id(taskId, establishmentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Task not found"));
+
+        if (task.getStatus() != Status.IN_PROGRESS) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Only an in-progress task can be terminated");
+        }
+
+        task.complete();
+        task.getRoom().markCleaned(Instant.now());
+        return task;
     }
 
     @Transactional
