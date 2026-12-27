@@ -53,4 +53,8 @@ public class Room {
     public Instant getLastCleanedAt() {
         return lastCleanedAt;
     }
+
+    public void markCleanedAt(Instant cleanedAt) {
+        this.lastCleanedAt = cleanedAt;
+    }
 }

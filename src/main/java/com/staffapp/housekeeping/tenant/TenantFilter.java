@@ -5,6 +5,8 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -31,7 +33,23 @@ public class TenantFilter extends OncePerRequestFilter {
             response.getWriter().write("Missing or invalid " + ESTABLISHMENT_HEADER + " header");
             return;
         }
-        CurrentEstablishment.set(Long.valueOf(header));
+        var establishmentId = Long.valueOf(header);
+        var authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication != null && authentication.getPrincipal() instanceof Jwt jwt) {
+            var claim = jwt.getClaims().get("establishment_id");
+            Long tokenEstablishmentId = null;
+            if (claim instanceof Number number) {
+                tokenEstablishmentId = number.longValue();
+            } else if (claim instanceof String value && value.matches("\\d{1,18}")) {
+                tokenEstablishmentId = Long.valueOf(value);
+            }
+            if (!establishmentId.equals(tokenEstablishmentId)) {
+                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                response.getWriter().write("Establishment header does not match the authenticated user");
+                return;
+            }
+        }
+        CurrentEstablishment.set(establishmentId);
         try {
             chain.doFilter(request, response);
         } finally {
