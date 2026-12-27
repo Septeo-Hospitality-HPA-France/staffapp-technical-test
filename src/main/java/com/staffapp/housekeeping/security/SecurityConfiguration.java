@@ -1,5 +1,7 @@
 package com.staffapp.housekeeping.security;
 
+import com.staffapp.housekeeping.tenant.EstablishmentAuthorizationFilter;
+import com.staffapp.housekeeping.tenant.TenantFilter;
 import java.nio.charset.StandardCharsets;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.beans.factory.annotation.Value;
@@ -16,6 +18,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 
 /**
  * Stateless JWT authentication. A token carries the username ({@code sub}), the establishment
@@ -37,7 +40,9 @@ public class SecurityConfiguration {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(authorize -> authorize.anyRequest().authenticated())
                 .oauth2ResourceServer(resourceServer -> resourceServer
-                        .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())));
+                        .jwt(jwt -> jwt.jwtAuthenticationConverter(jwtAuthenticationConverter())))
+                .addFilterAfter(new EstablishmentAuthorizationFilter(), AuthorizationFilter.class)
+                .addFilterAfter(new TenantFilter(), EstablishmentAuthorizationFilter.class);
         return http.build();
     }
 
