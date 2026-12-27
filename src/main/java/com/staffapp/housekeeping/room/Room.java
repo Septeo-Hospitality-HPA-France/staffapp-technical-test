@@ -53,4 +53,8 @@ public class Room {
     public Instant getLastCleanedAt() {
         return lastCleanedAt;
     }
+
+    public void markCleaned(Instant cleanedAt) {
+        this.lastCleanedAt = java.util.Objects.requireNonNull(cleanedAt);
+    }
 }
