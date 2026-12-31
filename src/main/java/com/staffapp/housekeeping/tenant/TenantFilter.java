@@ -13,6 +13,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.util.UrlPathHelper;
 
 /**
  * Reads the establishment selected in the front end from the {@value #ESTABLISHMENT_HEADER} header, checks that the
@@ -28,9 +29,13 @@ public class TenantFilter extends OncePerRequestFilter {
 
     private static final String ID_PATTERN = "\\d{1,18}";
 
+    /**
+     * Tests the decoded path, the one Spring MVC routes: the raw URI of {@code /%61pi/rooms} does not start with
+     * {@code /api/}, yet the request reaches the rooms endpoint.
+     */
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return !request.getRequestURI().startsWith("/api/");
+        return !UrlPathHelper.defaultInstance.getPathWithinApplication(request).startsWith("/api/");
     }
 
     @Override
