@@ -49,6 +49,7 @@ class CleaningTaskControllerTest {
 
     @BeforeEach
     void deleteTasks() {
+        jdbc.update("DELETE FROM pms_notification");
         jdbc.update("DELETE FROM cleaning_task");
         jdbc.update("UPDATE room SET last_cleaned_at = NULL");
     }
@@ -377,6 +378,66 @@ class CleaningTaskControllerTest {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("""
                             {"staffId": %s}""".formatted(staffId)));
+        }
+    }
+
+    @Nested
+    @DisplayName("Cancelling a task planned by mistake: POST /api/cleaning-tasks/{id}/cancel")
+    class Cancel {
+
+        @Test
+        @DisplayName("A manager cancels a task to do, and the room can be planned again")
+        void aManagerCancelsATaskToDo() throws Exception {
+            var id = planTask("marc", ROOM_A01, ALICE);
+
+            cancel("marc", id)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("CANCELLED"))
+                    .andExpect(jsonPath("$.cancelledAt").isNotEmpty());
+            plan("marc", ROOM_A01, TOMORROW, null, null).andExpect(status().isCreated());
+        }
+
+        @Test
+        @DisplayName("Cancelling neither marks the room as cleaned nor tells the PMS")
+        void cancellingNeitherMarksTheRoomAsCleanedNorTellsThePms() throws Exception {
+            var id = planTask("marc", ROOM_A01, ALICE);
+
+            cancel("marc", id).andExpect(status().isOk());
+
+            mockMvc.perform(get("/api/rooms/{id}", ROOM_A01).with(as("alice")))
+                    .andExpect(jsonPath("$.lastCleanedAt").value(nullValue()));
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM pms_notification", Long.class)).isZero();
+        }
+
+        @Test
+        @DisplayName("An employee cannot cancel a task")
+        void anEmployeeCannotCancelATask() throws Exception {
+            var id = planTask("marc", ROOM_A01, ALICE);
+
+            cancel("alice", id).andExpect(status().isForbidden());
+        }
+
+        @Test
+        @DisplayName("A task in progress cannot be cancelled")
+        void aTaskInProgressCannotBeCancelled() throws Exception {
+            var id = planTask("marc", ROOM_A01, ALICE);
+            start("alice", id).andExpect(status().isOk());
+
+            cancel("marc", id)
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.detail").value(containsString("its status is IN_PROGRESS, expected TODO")));
+        }
+
+        @Test
+        @DisplayName("Another campsite cannot cancel the task")
+        void anotherCampsiteCannotCancelTheTask() throws Exception {
+            var id = planTask("marc", ROOM_A01, null);
+
+            cancel("nina", id).andExpect(status().isNotFound());
+        }
+
+        private ResultActions cancel(String username, long id) throws Exception {
+            return mockMvc.perform(post("/api/cleaning-tasks/{id}/cancel", id).with(as(username)));
         }
     }
 

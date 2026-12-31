@@ -3,12 +3,13 @@ package com.staffapp.housekeeping.cleaning;
 import java.util.Set;
 
 /**
- * The status of a cleaning task: to do, then in progress, then done.
+ * The status of a cleaning task: to do, then in progress, then done. A task to do can be cancelled instead.
  */
 public enum CleaningTaskStatus {
     TODO,
     IN_PROGRESS,
-    DONE;
+    DONE,
+    CANCELLED;
 
     /**
      * The statuses of an open task: a room has at most one open task at a time.

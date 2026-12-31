@@ -67,6 +67,14 @@ public class CleaningTaskController {
         return cleaningTaskService.assign(id, CurrentEstablishment.getId(), request);
     }
 
+    /**
+     * Cancels a task to do, planned by mistake for instance. Managers only.
+     */
+    @PostMapping("/{id}/cancel")
+    public CleaningTaskResponse cancel(@PathVariable Long id) {
+        return cleaningTaskService.cancel(id, CurrentEstablishment.getId());
+    }
+
     @PostMapping("/{id}/start")
     public CleaningTaskResponse start(@PathVariable Long id, Authentication authentication) {
         return cleaningTaskService.start(id, CurrentEstablishment.getId(), CurrentUser.from(authentication));

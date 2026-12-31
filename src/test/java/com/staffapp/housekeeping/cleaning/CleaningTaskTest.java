@@ -14,7 +14,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * The life cycle of a task: to do, then in progress, then done, without shortcut.
+ * The life cycle of a task: to do, then in progress, then done, without shortcut. A task to do can be cancelled.
  */
 class CleaningTaskTest {
 
@@ -22,6 +22,7 @@ class CleaningTaskTest {
     private static final Instant PLANNED_AT = Instant.parse("2026-07-13T18:00:00Z");
     private static final Instant STARTED_AT = Instant.parse("2026-07-14T09:00:00Z");
     private static final Instant DONE_AT = Instant.parse("2026-07-14T10:30:00Z");
+    private static final Instant CANCELLED_AT = Instant.parse("2026-07-14T08:00:00Z");
 
     private final Staff alice = staff(1L);
     private final Staff bob = staff(2L);
@@ -117,6 +118,41 @@ class CleaningTaskTest {
         task.complete(DONE_AT);
         assertThatThrownBy(() -> task.assignTo(bob)).isInstanceOf(ConflictException.class);
         assertThat(task.getAssignee()).isSameAs(alice);
+    }
+
+    @Test
+    @DisplayName("A task to do can be cancelled")
+    void aTaskToDoCanBeCancelled() {
+        var task = task(alice);
+
+        task.cancel(CANCELLED_AT);
+
+        assertThat(task.getStatus()).isEqualTo(CleaningTaskStatus.CANCELLED);
+        assertThat(task.getCancelledAt()).isEqualTo(CANCELLED_AT);
+    }
+
+    @Test
+    @DisplayName("A task in progress or done cannot be cancelled")
+    void aTaskInProgressOrDoneCannotBeCancelled() {
+        var task = task(alice);
+        task.start(alice, STARTED_AT);
+        assertThatThrownBy(() -> task.cancel(CANCELLED_AT)).isInstanceOf(ConflictException.class);
+
+        task.complete(DONE_AT);
+        assertThatThrownBy(() -> task.cancel(CANCELLED_AT)).isInstanceOf(ConflictException.class);
+        assertThat(task.getStatus()).isEqualTo(CleaningTaskStatus.DONE);
+    }
+
+    @Test
+    @DisplayName("A cancelled task can be neither started, done nor assigned")
+    void aCancelledTaskCanBeNeitherStartedDoneNorAssigned() {
+        var task = task(alice);
+        task.cancel(CANCELLED_AT);
+
+        assertThatThrownBy(() -> task.start(alice, STARTED_AT)).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> task.complete(DONE_AT)).isInstanceOf(ConflictException.class);
+        assertThatThrownBy(() -> task.assignTo(bob)).isInstanceOf(ConflictException.class);
+        assertThat(task.getStatus()).isEqualTo(CleaningTaskStatus.CANCELLED);
     }
 
     @Test

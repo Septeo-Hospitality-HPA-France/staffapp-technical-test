@@ -103,6 +103,18 @@ public class CleaningTaskService {
     }
 
     /**
+     * Cancels a task to do, planned by mistake for instance: the room can be planned again, and is neither marked as
+     * cleaned nor announced to the PMS. A task in progress or done cannot be cancelled.
+     */
+    @PreAuthorize("hasRole('MANAGER')")
+    @Transactional
+    public CleaningTaskResponse cancel(Long id, Long establishmentId) {
+        var task = findTask(id, establishmentId);
+        task.cancel(now());
+        return CleaningTaskResponse.from(task);
+    }
+
+    /**
      * Starts the cleaning. A manager can start any task; an employee, a task assigned to them or to nobody, which is
      * then assigned to them.
      */

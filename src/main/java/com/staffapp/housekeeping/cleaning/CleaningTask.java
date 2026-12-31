@@ -18,7 +18,8 @@ import java.time.LocalDate;
 
 /**
  * The cleaning of a room planned for a day. It goes from {@code TODO} to {@code IN_PROGRESS} to {@code DONE}, without
- * shortcut. A room has at most one open task, whatever the dates (unique index in {@code V3__create_cleaning_task.sql}).
+ * shortcut; a task to do can be {@code CANCELLED} instead. A room has at most one open task ({@code TODO} or
+ * {@code IN_PROGRESS}), whatever the dates (unique index in {@code V3__create_cleaning_task.sql}).
  */
 @Entity
 public class CleaningTask {
@@ -49,6 +50,8 @@ public class CleaningTask {
 
     private Instant doneAt;
 
+    private Instant cancelledAt;
+
     // Two people changing the same task at the same time: the second one gets a conflict instead of overwriting
     @Version
     private long version;
@@ -70,11 +73,11 @@ public class CleaningTask {
     }
 
     /**
-     * Assigns the task to an employee, or to another one, as long as it is not done.
+     * Assigns the task to an employee, or to another one, as long as it is open (to do or in progress).
      */
     void assignTo(Staff staff) {
-        if (status == CleaningTaskStatus.DONE) {
-            throw new ConflictException("Task %d cannot be assigned: it is done".formatted(id));
+        if (!CleaningTaskStatus.OPEN.contains(status)) {
+            throw new ConflictException("Task %d cannot be assigned: its status is %s".formatted(id, status));
         }
         this.assignee = staff;
     }
@@ -98,6 +101,16 @@ public class CleaningTask {
         requireStatus(CleaningTaskStatus.IN_PROGRESS, "marked as done");
         status = CleaningTaskStatus.DONE;
         doneAt = now;
+    }
+
+    /**
+     * Cancels a task to do, planned by mistake for instance: it no longer blocks its room, which is not marked as
+     * cleaned.
+     */
+    void cancel(Instant now) {
+        requireStatus(CleaningTaskStatus.TODO, "cancelled");
+        status = CleaningTaskStatus.CANCELLED;
+        cancelledAt = now;
     }
 
     boolean isAssignedTo(Staff staff) {
@@ -149,5 +162,9 @@ public class CleaningTask {
 
     public Instant getDoneAt() {
         return doneAt;
+    }
+
+    public Instant getCancelledAt() {
+        return cancelledAt;
     }
 }
