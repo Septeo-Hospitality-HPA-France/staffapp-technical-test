@@ -40,11 +40,15 @@ public final class TestJwtFactory {
      * Returns a token valid for one hour for a demo user: alice, bob, marc, claire or nina.
      */
     public static String token(String username) {
-        var user = USERS.get(username);
-        if (user == null) {
-            throw new IllegalArgumentException("Unknown demo user: " + username);
-        }
+        var user = user(username);
         return token(username, user.establishmentId(), user.role());
+    }
+
+    /**
+     * Returns the establishment of a demo user.
+     */
+    public static Long establishmentOf(String username) {
+        return user(username).establishmentId();
     }
 
     /**
@@ -65,6 +69,14 @@ public final class TestJwtFactory {
         }
         var header = JwsHeader.with(MacAlgorithm.HS256).build();
         return ENCODER.encode(JwtEncoderParameters.from(header, claims.build())).getTokenValue();
+    }
+
+    private static DemoUser user(String username) {
+        var user = USERS.get(username);
+        if (user == null) {
+            throw new IllegalArgumentException("Unknown demo user: " + username);
+        }
+        return user;
     }
 
     public static void main(String[] args) {
