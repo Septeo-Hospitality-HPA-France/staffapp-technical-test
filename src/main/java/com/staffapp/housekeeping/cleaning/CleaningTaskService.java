@@ -10,8 +10,11 @@ import com.staffapp.housekeeping.staff.Staff;
 import com.staffapp.housekeeping.staff.StaffRepository;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
@@ -26,6 +29,8 @@ import org.springframework.util.StringUtils;
 public class CleaningTaskService {
 
     private static final String OPEN_TASK_INDEX = "uk_cleaning_task_open_room";
+
+    private static final Sort DAY_THEN_ROOM = Sort.by("scheduledDate", "room.number");
 
     private final CleaningTaskRepository taskRepository;
     private final RoomRepository roomRepository;
@@ -70,6 +75,17 @@ public class CleaningTaskService {
     @Transactional(readOnly = true)
     public CleaningTaskResponse get(Long id, Long establishmentId) {
         return CleaningTaskResponse.from(findTask(id, establishmentId));
+    }
+
+    /**
+     * Lists the tasks of the establishment, of a day and with a status when they are given, ordered by day then room.
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<CleaningTaskResponse> list(Long establishmentId, LocalDate date, CleaningTaskStatus status,
+            int page, int size) {
+        var tasks = taskRepository.findAll(CleaningTaskRepository.matching(establishmentId, date, status),
+                PageRequest.of(page, size, DAY_THEN_ROOM));
+        return PageResponse.from(tasks.map(CleaningTaskResponse::from));
     }
 
     /**

@@ -5,6 +5,8 @@ import static com.staffapp.housekeeping.DemoData.ALICE;
 import static com.staffapp.housekeeping.DemoData.BOB;
 import static com.staffapp.housekeeping.DemoData.CLAIRE;
 import static com.staffapp.housekeeping.DemoData.ROOM_A01;
+import static com.staffapp.housekeeping.DemoData.ROOM_A02;
+import static com.staffapp.housekeeping.DemoData.ROOM_A03;
 import static com.staffapp.housekeeping.DemoData.ROOM_B01;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
@@ -375,6 +377,94 @@ class CleaningTaskControllerTest {
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("""
                             {"staffId": %s}""".formatted(staffId)));
+        }
+    }
+
+    @Nested
+    @DisplayName("Seeing the day's work: GET /api/cleaning-tasks")
+    class ListTasks {
+
+        @Test
+        @DisplayName("Lists the tasks of a day, ordered by room")
+        void listsTheTasksOfADayOrderedByRoom() throws Exception {
+            plan("marc", ROOM_A03, TOMORROW, null, null).andExpect(status().isCreated());
+            plan("marc", ROOM_A01, TOMORROW, ALICE, null).andExpect(status().isCreated());
+            plan("marc", ROOM_A02, TOMORROW.plusDays(1), null, null).andExpect(status().isCreated());
+
+            mockMvc.perform(get("/api/cleaning-tasks").param("date", TOMORROW.toString()).with(as("alice")))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.totalItems").value(2))
+                    .andExpect(jsonPath("$.items[0].room.number").value("A01"))
+                    .andExpect(jsonPath("$.items[0].assignee.firstName").value("Alice"))
+                    .andExpect(jsonPath("$.items[1].room.number").value("A03"));
+        }
+
+        @Test
+        @DisplayName("Only lists the tasks of the current campsite")
+        void onlyListsTheTasksOfTheCurrentCampsite() throws Exception {
+            plan("marc", ROOM_A01, TOMORROW, null, null).andExpect(status().isCreated());
+            plan("nina", ROOM_B01, TOMORROW, null, null).andExpect(status().isCreated());
+
+            mockMvc.perform(get("/api/cleaning-tasks").param("date", TOMORROW.toString()).with(as("alice")))
+                    .andExpect(jsonPath("$.totalItems").value(1))
+                    .andExpect(jsonPath("$.items[0].room.number").value("A01"));
+            mockMvc.perform(get("/api/cleaning-tasks").with(as("claire")))
+                    .andExpect(jsonPath("$.totalItems").value(1))
+                    .andExpect(jsonPath("$.items[0].room.number").value("B01"));
+        }
+
+        @Test
+        @DisplayName("Lists the tasks by status, on a day or on all days")
+        void listsTheTasksByStatus() throws Exception {
+            plan("marc", ROOM_A01, TOMORROW, null, null).andExpect(status().isCreated());
+            plan("marc", ROOM_A02, TOMORROW.plusDays(1), null, null).andExpect(status().isCreated());
+            var inProgress = planTask("marc", ROOM_A03, BOB);
+            start("bob", inProgress).andExpect(status().isOk());
+
+            mockMvc.perform(get("/api/cleaning-tasks").param("status", "IN_PROGRESS").with(as("alice")))
+                    .andExpect(jsonPath("$.totalItems").value(1))
+                    .andExpect(jsonPath("$.items[0].room.number").value("A03"));
+            mockMvc.perform(get("/api/cleaning-tasks").param("status", "TODO").with(as("alice")))
+                    .andExpect(jsonPath("$.totalItems").value(2));
+            mockMvc.perform(get("/api/cleaning-tasks")
+                            .param("date", TOMORROW.toString()).param("status", "TODO").with(as("alice")))
+                    .andExpect(jsonPath("$.totalItems").value(1))
+                    .andExpect(jsonPath("$.items[0].room.number").value("A01"));
+        }
+
+        @Test
+        @DisplayName("Pages the tasks")
+        void pagesTheTasks() throws Exception {
+            plan("marc", ROOM_A01, TOMORROW, null, null).andExpect(status().isCreated());
+            plan("marc", ROOM_A02, TOMORROW, null, null).andExpect(status().isCreated());
+            plan("marc", ROOM_A03, TOMORROW, null, null).andExpect(status().isCreated());
+
+            mockMvc.perform(get("/api/cleaning-tasks").param("size", "2").with(as("alice")))
+                    .andExpect(jsonPath("$.items.length()").value(2))
+                    .andExpect(jsonPath("$.page").value(0))
+                    .andExpect(jsonPath("$.size").value(2))
+                    .andExpect(jsonPath("$.totalItems").value(3))
+                    .andExpect(jsonPath("$.totalPages").value(2));
+            mockMvc.perform(get("/api/cleaning-tasks").param("page", "1").param("size", "2").with(as("alice")))
+                    .andExpect(jsonPath("$.items.length()").value(1))
+                    .andExpect(jsonPath("$.items[0].room.number").value("A03"));
+        }
+
+        @Test
+        @DisplayName("Rejects a page size above 200")
+        void rejectsAPageSizeAbove200() throws Exception {
+            mockMvc.perform(get("/api/cleaning-tasks").param("size", "201").with(as("alice")))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value(containsString("size")));
+        }
+
+        @Test
+        @DisplayName("Rejects an unknown status or a malformed day")
+        void rejectsAnUnknownStatusOrAMalformedDay() throws Exception {
+            mockMvc.perform(get("/api/cleaning-tasks").param("status", "CLEAN").with(as("alice")))
+                    .andExpect(status().isBadRequest());
+            mockMvc.perform(get("/api/cleaning-tasks").param("date", "31/12/2026").with(as("alice")))
+                    .andExpect(status().isBadRequest());
         }
     }
 
