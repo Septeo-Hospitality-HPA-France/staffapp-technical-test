@@ -11,6 +11,15 @@ public final class DemoData {
     /** Camping La Plage: rooms B01 to B10 (ids 11 to 20), claire (STAFF), nina (MANAGER). */
     public static final Long ESTABLISHMENT_B = 2L;
 
+    public static final Long ROOM_A01 = 1L;
+    public static final Long ROOM_A02 = 2L;
+    public static final Long ROOM_A03 = 3L;
+    public static final Long ROOM_B01 = 11L;
+
+    public static final Long ALICE = 1L;
+    public static final Long BOB = 2L;
+    public static final Long CLAIRE = 4L;
+
     private DemoData() {
     }
 }

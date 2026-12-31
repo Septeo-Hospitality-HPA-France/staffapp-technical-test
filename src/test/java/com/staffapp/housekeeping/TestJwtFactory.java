@@ -20,7 +20,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
  */
 public final class TestJwtFactory {
 
-    // Must match app.security.jwt.secret in application.yml
+    // Must match app.security.jwt.secret in application-test.yml and application-dev.yml
     private static final String SECRET = "dev-only-signing-key-for-the-technical-test-0123456789";
 
     private static final Map<String, DemoUser> USERS = Map.of(
@@ -40,20 +40,57 @@ public final class TestJwtFactory {
      * Returns a token valid for one hour for a demo user: alice, bob, marc, claire or nina.
      */
     public static String token(String username) {
+        var user = user(username);
+        return token(username, user.establishmentId(), user.role());
+    }
+
+    /**
+     * Returns the establishment of a demo user.
+     */
+    public static Long establishmentOf(String username) {
+        return user(username).establishmentId();
+    }
+
+    /**
+     * Returns a token valid for one hour with the given claims, to test tokens that do not match a demo user. A
+     * {@code null} establishment or role leaves the claim out.
+     */
+    public static String token(String subject, Long establishmentId, String role) {
+        return token(subject, establishmentId, role, Instant.now());
+    }
+
+    /**
+     * Returns a token of a demo user that expired an hour ago.
+     */
+    public static String expiredToken(String username) {
+        var user = user(username);
+        return token(username, user.establishmentId(), user.role(), Instant.now().minus(2, ChronoUnit.HOURS));
+    }
+
+    /**
+     * Returns a token issued at the given time, valid for one hour.
+     */
+    private static String token(String subject, Long establishmentId, String role, Instant issuedAt) {
+        var claims = JwtClaimsSet.builder()
+                .subject(subject)
+                .issuedAt(issuedAt)
+                .expiresAt(issuedAt.plus(1, ChronoUnit.HOURS));
+        if (establishmentId != null) {
+            claims.claim(SecurityConfiguration.ESTABLISHMENT_CLAIM, establishmentId);
+        }
+        if (role != null) {
+            claims.claim(SecurityConfiguration.ROLE_CLAIM, role);
+        }
+        var header = JwsHeader.with(MacAlgorithm.HS256).build();
+        return ENCODER.encode(JwtEncoderParameters.from(header, claims.build())).getTokenValue();
+    }
+
+    private static DemoUser user(String username) {
         var user = USERS.get(username);
         if (user == null) {
             throw new IllegalArgumentException("Unknown demo user: " + username);
         }
-        var now = Instant.now();
-        var claims = JwtClaimsSet.builder()
-                .subject(username)
-                .issuedAt(now)
-                .expiresAt(now.plus(1, ChronoUnit.HOURS))
-                .claim(SecurityConfiguration.ESTABLISHMENT_CLAIM, user.establishmentId())
-                .claim(SecurityConfiguration.ROLE_CLAIM, user.role())
-                .build();
-        var header = JwsHeader.with(MacAlgorithm.HS256).build();
-        return ENCODER.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
+        return user;
     }
 
     public static void main(String[] args) {
