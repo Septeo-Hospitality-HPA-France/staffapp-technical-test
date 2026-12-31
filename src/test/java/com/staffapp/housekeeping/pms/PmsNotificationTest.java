@@ -158,6 +158,23 @@ class PmsNotificationTest {
         assertThat(notificationOf(ROOM_A02).get("sent_at")).isNotNull();
     }
 
+    @Test
+    @DisplayName("Notifications that keep failing do not hold the new ones back, even beyond a batch")
+    void notificationsThatKeepFailingDoNotHoldTheNewOnesBack() {
+        // More refused notifications than a batch of the relay (100), all older than the healthy one
+        for (int i = 0; i < 101; i++) {
+            record(ROOM_A01, CLEANED_AT.plusSeconds(i));
+        }
+        record(ROOM_A02, CLEANED_AT.plusSeconds(3600));
+        doThrow(new IllegalStateException("Unknown room")).when(pmsClient).notifyRoomCleaned(eq(ROOM_A01), any());
+
+        relay.sendPending();
+        relay.sendPending();
+
+        verify(pmsClient).notifyRoomCleaned(ROOM_A02, CLEANED_AT.plusSeconds(3600));
+        assertThat(notificationOf(ROOM_A02).get("sent_at")).isNotNull();
+    }
+
     private void record(Long roomId, Instant cleanedAt) {
         transaction.executeWithoutResult(status -> pmsNotifier.roomCleaned(roomId, cleanedAt));
     }
