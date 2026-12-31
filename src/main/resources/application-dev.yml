@@ -2,3 +2,9 @@
 springdoc:
   api-docs:
     enabled: true
+
+app:
+  security:
+    jwt:
+      # Dev-only signing key, never to be used in production
+      secret: dev-only-signing-key-for-the-technical-test-0123456789

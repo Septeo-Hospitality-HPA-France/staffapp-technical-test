@@ -15,8 +15,11 @@ If you have Java 21 or later, you can also build and test directly on your machi
 ```bash
 ./mvnw clean test                 # runs the tests (Testcontainers starts PostgreSQL on its own)
 docker compose up -d              # starts PostgreSQL locally, port 5433
-./mvnw spring-boot:run            # starts the API on http://localhost:8080
+./mvnw spring-boot:run -Dspring-boot.run.profiles=dev   # starts the API on http://localhost:8080
 ```
+
+Outside the `dev` profile, the token signing key must be provided in the `APP_SECURITY_JWT_SECRET` environment
+variable: the application does not start without it.
 
 With Docker only, without Java on your machine:
 
