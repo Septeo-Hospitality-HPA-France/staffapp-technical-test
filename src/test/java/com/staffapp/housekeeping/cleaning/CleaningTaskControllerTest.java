@@ -493,6 +493,19 @@ class CleaningTaskControllerTest {
         }
 
         @Test
+        @DisplayName("Lists the tasks of the same room and day in the order they were planned")
+        void listsTheTasksOfTheSameRoomAndDayInTheOrderTheyWerePlanned() throws Exception {
+            var first = planTask("marc", ROOM_A01, ALICE);
+            start("alice", first).andExpect(status().isOk());
+            complete("alice", first).andExpect(status().isOk());
+            var second = planTask("marc", ROOM_A01, ALICE);
+
+            mockMvc.perform(get("/api/cleaning-tasks").param("date", TOMORROW.toString()).with(as("alice")))
+                    .andExpect(jsonPath("$.items[0].id").value(first))
+                    .andExpect(jsonPath("$.items[1].id").value(second));
+        }
+
+        @Test
         @DisplayName("Only lists the tasks of the current campsite")
         void onlyListsTheTasksOfTheCurrentCampsite() throws Exception {
             plan("marc", ROOM_A01, TOMORROW, null, null).andExpect(status().isCreated());

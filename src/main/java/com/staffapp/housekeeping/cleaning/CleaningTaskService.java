@@ -31,7 +31,9 @@ public class CleaningTaskService {
 
     private static final String OPEN_TASK_INDEX = "uk_cleaning_task_open_room";
 
-    private static final Sort DAY_THEN_ROOM = Sort.by("scheduledDate", "room.number");
+    // A room can have several tasks on the same day (done or cancelled ones): the id keeps the order stable from page
+    // to page
+    private static final Sort DAY_THEN_ROOM = Sort.by("scheduledDate", "room.number", "id");
 
     private final CleaningTaskRepository taskRepository;
     private final RoomRepository roomRepository;
