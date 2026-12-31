@@ -3,11 +3,16 @@ package com.staffapp.housekeeping.pms;
 import static com.staffapp.housekeeping.ApiRequests.as;
 import static com.staffapp.housekeeping.DemoData.ALICE;
 import static com.staffapp.housekeeping.DemoData.ROOM_A01;
+import static com.staffapp.housekeeping.DemoData.ROOM_A02;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -16,6 +21,7 @@ import com.staffapp.housekeeping.IntegrationTest;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -29,7 +35,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The PMS is told that a room is clean only once the cleaning is committed, and is told even if it was unreachable at
- * that time.
+ * that time. The scheduled relay is disabled in the tests (application-test.yml): they run it themselves.
  */
 @IntegrationTest
 class PmsNotificationTest {
@@ -50,6 +56,9 @@ class PmsNotificationTest {
 
     @Autowired
     private PmsNotifier pmsNotifier;
+
+    @Autowired
+    private PmsNotificationRelay relay;
 
     @BeforeEach
     void deleteTasksAndNotifications() {
@@ -98,6 +107,63 @@ class PmsNotificationTest {
     void refusesToRecordANotificationOutsideOfATransaction() {
         assertThatThrownBy(() -> pmsNotifier.roomCleaned(ROOM_A01, CLEANED_AT))
                 .isInstanceOf(IllegalTransactionStateException.class);
+    }
+
+    @Test
+    @DisplayName("The relay tells the PMS once the cleaning is committed, then never again")
+    void theRelayTellsThePmsOnce() throws Exception {
+        var doneAt = cleanRoomA01();
+
+        relay.sendPending();
+        verify(pmsClient).notifyRoomCleaned(ROOM_A01, doneAt);
+        assertThat(pendingNotifications()).isZero();
+
+        relay.sendPending();
+        verifyNoMoreInteractions(pmsClient);
+    }
+
+    @Test
+    @DisplayName("A notification the PMS did not receive stays pending and is sent on the next run")
+    void aNotificationThePmsDidNotReceiveIsSentOnTheNextRun() {
+        record(ROOM_A01, CLEANED_AT);
+        doThrow(new IllegalStateException("PMS unreachable")).when(pmsClient).notifyRoomCleaned(any(), any());
+
+        relay.sendPending();
+        var notification = notificationOf(ROOM_A01);
+        assertThat(notification.get("sent_at")).isNull();
+        assertThat(notification.get("attempts")).isEqualTo(1);
+        assertThat((String) notification.get("last_error")).contains("PMS unreachable");
+
+        // The PMS is back
+        reset(pmsClient);
+        relay.sendPending();
+        verify(pmsClient).notifyRoomCleaned(ROOM_A01, CLEANED_AT);
+        notification = notificationOf(ROOM_A01);
+        assertThat(notification.get("sent_at")).isNotNull();
+        assertThat(notification.get("attempts")).isEqualTo(2);
+        assertThat(notification.get("last_error")).isNull();
+    }
+
+    @Test
+    @DisplayName("A notification the PMS refuses does not hold the others back")
+    void aRefusedNotificationDoesNotHoldTheOthersBack() {
+        record(ROOM_A01, CLEANED_AT);
+        record(ROOM_A02, CLEANED_AT.plusSeconds(60));
+        doThrow(new IllegalStateException("Unknown room")).when(pmsClient).notifyRoomCleaned(eq(ROOM_A01), any());
+
+        relay.sendPending();
+
+        verify(pmsClient).notifyRoomCleaned(ROOM_A02, CLEANED_AT.plusSeconds(60));
+        assertThat(notificationOf(ROOM_A01).get("sent_at")).isNull();
+        assertThat(notificationOf(ROOM_A02).get("sent_at")).isNotNull();
+    }
+
+    private void record(Long roomId, Instant cleanedAt) {
+        transaction.executeWithoutResult(status -> pmsNotifier.roomCleaned(roomId, cleanedAt));
+    }
+
+    private Map<String, Object> notificationOf(Long roomId) {
+        return jdbc.queryForMap("SELECT sent_at, attempts, last_error FROM pms_notification WHERE room_id = ?", roomId);
     }
 
     private long pendingNotifications() {

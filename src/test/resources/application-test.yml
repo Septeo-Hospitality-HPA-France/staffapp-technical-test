@@ -4,3 +4,7 @@ app:
     jwt:
       # Dev-only signing key, shared with TestJwtFactory
       secret: dev-only-signing-key-for-the-technical-test-0123456789
+  pms:
+    relay:
+      # The tests run the relay themselves, when they need it
+      enabled: false

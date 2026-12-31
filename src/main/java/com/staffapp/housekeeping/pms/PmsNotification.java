@@ -7,11 +7,13 @@ import jakarta.persistence.Id;
 import java.time.Instant;
 
 /**
- * A notification to send to the PMS: a room has been cleaned and can be handed over to arriving guests. Recorded in
- * the transaction that marks the room as cleaned, sent later (see {@code V4__create_pms_notification.sql}).
+ * A notification to send to the PMS: a room has been cleaned and can be handed over to arriving guests. Recorded by
+ * {@link PmsNotifier} in the transaction that marks the room as cleaned, sent by {@link PmsNotificationRelay}.
  */
 @Entity
 public class PmsNotification {
+
+    private static final int MAX_ERROR_LENGTH = 500;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -36,6 +38,21 @@ public class PmsNotification {
         this.roomId = roomId;
         this.cleanedAt = cleanedAt;
         this.createdAt = createdAt;
+    }
+
+    void markSent(Instant now) {
+        attempts++;
+        sentAt = now;
+        lastError = null;
+    }
+
+    /**
+     * The PMS client could not send the notification: it stays pending, to be sent on the next run.
+     */
+    void markFailed(RuntimeException error) {
+        attempts++;
+        var message = error.toString();
+        lastError = message.length() <= MAX_ERROR_LENGTH ? message : message.substring(0, MAX_ERROR_LENGTH);
     }
 
     public Long getId() {
