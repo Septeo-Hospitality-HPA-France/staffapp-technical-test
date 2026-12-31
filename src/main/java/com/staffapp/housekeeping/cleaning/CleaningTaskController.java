@@ -35,7 +35,7 @@ public class CleaningTaskController {
     @PostMapping
     public ResponseEntity<CleaningTaskResponse> plan(@Valid @RequestBody PlanCleaningTaskRequest request) {
         var task = cleaningTaskService.plan(CurrentEstablishment.getId(), request);
-        var location = ServletUriComponentsBuilder.fromCurrentRequest()
+        var location = ServletUriComponentsBuilder.fromCurrentRequestUri()
                 .path("/{id}")
                 .buildAndExpand(task.id())
                 .toUri();

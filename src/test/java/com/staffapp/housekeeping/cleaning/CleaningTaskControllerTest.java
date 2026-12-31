@@ -72,6 +72,20 @@ class CleaningTaskControllerTest {
         }
 
         @Test
+        @DisplayName("The Location header points to the new task, without the query string of the request")
+        void theLocationHeaderPointsToTheNewTask() throws Exception {
+            var response = mockMvc.perform(post("/api/cleaning-tasks").queryParam("source", "app").with(as("marc"))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"roomId": %d, "date": "%s"}""".formatted(ROOM_A01, TOMORROW)))
+                    .andExpect(status().isCreated())
+                    .andReturn().getResponse();
+
+            long id = ((Number) JsonPath.read(response.getContentAsString(), "$.id")).longValue();
+            assertThat(response.getHeader("Location")).isEqualTo("http://localhost/api/cleaning-tasks/" + id);
+        }
+
+        @Test
         @DisplayName("A manager assigns the task to an employee right away")
         void aManagerAssignsTheTaskRightAway() throws Exception {
             plan("marc", ROOM_A01, TOMORROW, ALICE, "Linen for 6")
