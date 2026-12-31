@@ -20,7 +20,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
  */
 public final class TestJwtFactory {
 
-    // Must match app.security.jwt.secret in application.yml
+    // Must match app.security.jwt.secret in application-test.yml and application-dev.yml
     private static final String SECRET = "dev-only-signing-key-for-the-technical-test-0123456789";
 
     private static final Map<String, DemoUser> USERS = Map.of(
@@ -44,16 +44,27 @@ public final class TestJwtFactory {
         if (user == null) {
             throw new IllegalArgumentException("Unknown demo user: " + username);
         }
+        return token(username, user.establishmentId(), user.role());
+    }
+
+    /**
+     * Returns a token valid for one hour with the given claims, to test tokens that do not match a demo user. A
+     * {@code null} establishment or role leaves the claim out.
+     */
+    public static String token(String subject, Long establishmentId, String role) {
         var now = Instant.now();
         var claims = JwtClaimsSet.builder()
-                .subject(username)
+                .subject(subject)
                 .issuedAt(now)
-                .expiresAt(now.plus(1, ChronoUnit.HOURS))
-                .claim(SecurityConfiguration.ESTABLISHMENT_CLAIM, user.establishmentId())
-                .claim(SecurityConfiguration.ROLE_CLAIM, user.role())
-                .build();
+                .expiresAt(now.plus(1, ChronoUnit.HOURS));
+        if (establishmentId != null) {
+            claims.claim(SecurityConfiguration.ESTABLISHMENT_CLAIM, establishmentId);
+        }
+        if (role != null) {
+            claims.claim(SecurityConfiguration.ROLE_CLAIM, role);
+        }
         var header = JwsHeader.with(MacAlgorithm.HS256).build();
-        return ENCODER.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
+        return ENCODER.encode(JwtEncoderParameters.from(header, claims.build())).getTokenValue();
     }
 
     public static void main(String[] args) {

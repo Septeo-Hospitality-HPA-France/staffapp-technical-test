@@ -1,0 +1,6 @@
+# Integration tests, enabled by IntegrationTest
+app:
+  security:
+    jwt:
+      # Dev-only signing key, shared with TestJwtFactory
+      secret: dev-only-signing-key-for-the-technical-test-0123456789

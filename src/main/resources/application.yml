@@ -13,8 +13,9 @@ spring:
 app:
   security:
     jwt:
-      # Dev-only signing key, shared with TestJwtFactory
-      secret: dev-only-signing-key-for-the-technical-test-0123456789
+      # No default value: outside the dev profile and the tests, the signing key comes from the environment and the
+      # application does not start without it
+      secret: ${APP_SECURITY_JWT_SECRET}
 
 # Swagger UI and the OpenAPI description are only served with the dev profile (see application-dev.yml)
 springdoc:

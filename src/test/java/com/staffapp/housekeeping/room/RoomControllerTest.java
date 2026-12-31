@@ -5,21 +5,16 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.staffapp.housekeeping.DemoData;
+import com.staffapp.housekeeping.IntegrationTest;
 import com.staffapp.housekeeping.TestJwtFactory;
-import com.staffapp.housekeeping.TestcontainersConfiguration;
 import com.staffapp.housekeeping.tenant.TenantFilter;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.MockMvc;
 
-@SpringBootTest
-@AutoConfigureMockMvc
-@Import(TestcontainersConfiguration.class)
+@IntegrationTest
 class RoomControllerTest {
 
     @Autowired
@@ -45,6 +40,27 @@ class RoomControllerTest {
                         .header(TenantFilter.ESTABLISHMENT_HEADER, DemoData.ESTABLISHMENT_A))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.number").value("A01"));
+    }
+
+    @Test
+    @DisplayName("Does not return a room of another establishment")
+    void doesNotReturnARoomOfAnotherEstablishment() throws Exception {
+        // Room 11 is B01, at Camping La Plage: answered like an unknown room, so as not to reveal that it exists
+        mockMvc.perform(get("/api/rooms/11")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + TestJwtFactory.token("alice"))
+                        .header(TenantFilter.ESTABLISHMENT_HEADER, DemoData.ESTABLISHMENT_A))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Room 11 not found"));
+    }
+
+    @Test
+    @DisplayName("Answers 404 for an unknown room")
+    void answers404ForAnUnknownRoom() throws Exception {
+        mockMvc.perform(get("/api/rooms/999")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + TestJwtFactory.token("alice"))
+                        .header(TenantFilter.ESTABLISHMENT_HEADER, DemoData.ESTABLISHMENT_A))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Room 999 not found"));
     }
 
     @Test
