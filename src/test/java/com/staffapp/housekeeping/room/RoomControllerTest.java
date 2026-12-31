@@ -43,6 +43,27 @@ class RoomControllerTest {
     }
 
     @Test
+    @DisplayName("Does not return a room of another establishment")
+    void doesNotReturnARoomOfAnotherEstablishment() throws Exception {
+        // Room 11 is B01, at Camping La Plage: answered like an unknown room, so as not to reveal that it exists
+        mockMvc.perform(get("/api/rooms/11")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + TestJwtFactory.token("alice"))
+                        .header(TenantFilter.ESTABLISHMENT_HEADER, DemoData.ESTABLISHMENT_A))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Room 11 not found"));
+    }
+
+    @Test
+    @DisplayName("Answers 404 for an unknown room")
+    void answers404ForAnUnknownRoom() throws Exception {
+        mockMvc.perform(get("/api/rooms/999")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + TestJwtFactory.token("alice"))
+                        .header(TenantFilter.ESTABLISHMENT_HEADER, DemoData.ESTABLISHMENT_A))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Room 999 not found"));
+    }
+
+    @Test
     @DisplayName("Rejects a request without a token")
     void rejectsARequestWithoutAToken() throws Exception {
         mockMvc.perform(get("/api/rooms")
