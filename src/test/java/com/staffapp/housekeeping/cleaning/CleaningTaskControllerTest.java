@@ -139,6 +139,24 @@ class CleaningTaskControllerTest {
         }
 
         @Test
+        @DisplayName("Accepts a day one year ahead, rejects the day after")
+        void acceptsADayOneYearAheadRejectsTheDayAfter() throws Exception {
+            var inOneYear = LocalDate.now().plusYears(1);
+
+            plan("marc", ROOM_A01, inOneYear, null, null).andExpect(status().isCreated());
+            plan("marc", ROOM_A02, inOneYear.plusDays(1), null, null)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value("date: must be within one year from today"));
+        }
+
+        @Test
+        @DisplayName("Rejects an absurd day with a 400, not a server error")
+        void rejectsAnAbsurdDay() throws Exception {
+            plan("marc", ROOM_A01, LocalDate.of(10_000_000, 1, 1), null, null)
+                    .andExpect(status().isBadRequest());
+        }
+
+        @Test
         @DisplayName("Rejects a request without room or day")
         void rejectsARequestWithoutRoomOrDay() throws Exception {
             plan("marc", null, null, null, null)

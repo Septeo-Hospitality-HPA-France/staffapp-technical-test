@@ -6,11 +6,12 @@ import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
 
 /**
- * Plans the cleaning of a room for a day, today or later. The assignee is optional: the task can be assigned later.
+ * Plans the cleaning of a room for a day, from today to one year ahead. The assignee is optional: the task can be
+ * assigned later.
  */
 public record PlanCleaningTaskRequest(
         @NotNull Long roomId,
-        @NotNull @FutureOrPresent LocalDate date,
+        @NotNull @FutureOrPresent @WithinOneYear LocalDate date,
         Long assigneeId,
         @Size(max = 500) String comment) {
 }
