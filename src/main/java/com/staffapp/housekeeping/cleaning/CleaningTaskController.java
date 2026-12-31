@@ -1,8 +1,10 @@
 package com.staffapp.housekeeping.cleaning;
 
+import com.staffapp.housekeeping.security.CurrentUser;
 import com.staffapp.housekeeping.tenant.CurrentEstablishment;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -37,5 +39,18 @@ public class CleaningTaskController {
     @GetMapping("/{id}")
     public CleaningTaskResponse get(@PathVariable Long id) {
         return cleaningTaskService.get(id, CurrentEstablishment.getId());
+    }
+
+    @PostMapping("/{id}/start")
+    public CleaningTaskResponse start(@PathVariable Long id, Authentication authentication) {
+        return cleaningTaskService.start(id, CurrentEstablishment.getId(), CurrentUser.from(authentication));
+    }
+
+    /**
+     * Ends the cleaning: the room is marked as cleaned.
+     */
+    @PostMapping("/{id}/complete")
+    public CleaningTaskResponse complete(@PathVariable Long id, Authentication authentication) {
+        return cleaningTaskService.complete(id, CurrentEstablishment.getId(), CurrentUser.from(authentication));
     }
 }

@@ -2,6 +2,7 @@ package com.staffapp.housekeeping.cleaning;
 
 import static com.staffapp.housekeeping.ApiRequests.as;
 import static com.staffapp.housekeeping.DemoData.ALICE;
+import static com.staffapp.housekeeping.DemoData.BOB;
 import static com.staffapp.housekeeping.DemoData.CLAIRE;
 import static com.staffapp.housekeeping.DemoData.ROOM_A01;
 import static com.staffapp.housekeeping.DemoData.ROOM_B01;
@@ -174,6 +175,130 @@ class CleaningTaskControllerTest {
             mockMvc.perform(get("/api/cleaning-tasks/{id}", id).with(as("nina")))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.detail").value("Cleaning task " + id + " not found"));
+        }
+    }
+
+    @Nested
+    @DisplayName("Doing the cleaning: POST /api/cleaning-tasks/{id}/start, then /complete")
+    class DoTheCleaning {
+
+        @Test
+        @DisplayName("The assignee starts then finishes the cleaning, and the room is marked as cleaned")
+        void theAssigneeStartsThenFinishesTheCleaning() throws Exception {
+            var id = planTask("marc", ROOM_A01, ALICE);
+
+            start("alice", id)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
+                    .andExpect(jsonPath("$.startedAt").isNotEmpty());
+            var body = complete("alice", id)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("DONE"))
+                    .andReturn().getResponse().getContentAsString();
+
+            String doneAt = JsonPath.read(body, "$.doneAt");
+            mockMvc.perform(get("/api/rooms/{id}", ROOM_A01).with(as("alice")))
+                    .andExpect(jsonPath("$.lastCleanedAt").value(doneAt));
+        }
+
+        @Test
+        @DisplayName("An employee who starts a task assigned to nobody gets it")
+        void anEmployeeWhoStartsAnUnassignedTaskGetsIt() throws Exception {
+            var id = planTask("marc", ROOM_A01, null);
+
+            start("bob", id)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.assignee.id").value(BOB));
+        }
+
+        @Test
+        @DisplayName("A task cannot be done without being started, and the room stays dirty")
+        void aTaskCannotBeDoneWithoutBeingStarted() throws Exception {
+            var id = planTask("marc", ROOM_A01, ALICE);
+
+            complete("alice", id)
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.detail").value(containsString("its status is TODO, expected IN_PROGRESS")));
+            mockMvc.perform(get("/api/rooms/{id}", ROOM_A01).with(as("alice")))
+                    .andExpect(jsonPath("$.lastCleanedAt").value(nullValue()));
+        }
+
+        @Test
+        @DisplayName("A task cannot be started twice")
+        void aTaskCannotBeStartedTwice() throws Exception {
+            var id = planTask("marc", ROOM_A01, ALICE);
+            start("alice", id).andExpect(status().isOk());
+
+            start("alice", id).andExpect(status().isConflict());
+        }
+
+        @Test
+        @DisplayName("A done task cannot be started or done again")
+        void aDoneTaskCannotBeStartedOrDoneAgain() throws Exception {
+            var id = planTask("marc", ROOM_A01, ALICE);
+            start("alice", id).andExpect(status().isOk());
+            complete("alice", id).andExpect(status().isOk());
+
+            start("alice", id).andExpect(status().isConflict());
+            complete("alice", id).andExpect(status().isConflict());
+        }
+
+        @Test
+        @DisplayName("An employee cannot start a task assigned to someone else")
+        void anEmployeeCannotStartATaskAssignedToSomeoneElse() throws Exception {
+            var id = planTask("marc", ROOM_A01, ALICE);
+
+            start("bob", id)
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.detail").value("Task " + id + " is assigned to someone else"));
+        }
+
+        @Test
+        @DisplayName("An employee cannot finish a task assigned to someone else")
+        void anEmployeeCannotFinishATaskAssignedToSomeoneElse() throws Exception {
+            var id = planTask("marc", ROOM_A01, ALICE);
+            start("alice", id).andExpect(status().isOk());
+
+            complete("bob", id).andExpect(status().isForbidden());
+        }
+
+        @Test
+        @DisplayName("A manager can start and finish any task of their campsite")
+        void aManagerCanStartAndFinishAnyTask() throws Exception {
+            var id = planTask("marc", ROOM_A01, ALICE);
+
+            start("marc", id)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.assignee.id").value(ALICE));
+            complete("marc", id).andExpect(status().isOk());
+        }
+
+        @Test
+        @DisplayName("Another campsite can neither start nor finish the task")
+        void anotherCampsiteCanNeitherStartNorFinishTheTask() throws Exception {
+            var id = planTask("marc", ROOM_A01, null);
+
+            start("claire", id).andExpect(status().isNotFound());
+            start("alice", id).andExpect(status().isOk());
+            complete("nina", id).andExpect(status().isNotFound());
+        }
+
+        @Test
+        @DisplayName("Once the task is done, a new cleaning can be planned on the room")
+        void onceTheTaskIsDoneANewCleaningCanBePlanned() throws Exception {
+            var id = planTask("marc", ROOM_A01, ALICE);
+            start("alice", id).andExpect(status().isOk());
+            complete("alice", id).andExpect(status().isOk());
+
+            plan("marc", ROOM_A01, TOMORROW, null, null).andExpect(status().isCreated());
+        }
+
+        private ResultActions start(String username, long id) throws Exception {
+            return mockMvc.perform(post("/api/cleaning-tasks/{id}/start", id).with(as(username)));
+        }
+
+        private ResultActions complete(String username, long id) throws Exception {
+            return mockMvc.perform(post("/api/cleaning-tasks/{id}/complete", id).with(as(username)));
         }
     }
 

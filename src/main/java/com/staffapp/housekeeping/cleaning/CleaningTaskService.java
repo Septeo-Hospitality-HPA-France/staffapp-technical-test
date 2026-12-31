@@ -5,12 +5,14 @@ import com.staffapp.housekeeping.error.InvalidReferenceException;
 import com.staffapp.housekeeping.error.NotFoundException;
 import com.staffapp.housekeeping.room.Room;
 import com.staffapp.housekeeping.room.RoomRepository;
+import com.staffapp.housekeeping.security.CurrentUser;
 import com.staffapp.housekeeping.staff.Staff;
 import com.staffapp.housekeeping.staff.StaffRepository;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -68,6 +70,50 @@ public class CleaningTaskService {
     @Transactional(readOnly = true)
     public CleaningTaskResponse get(Long id, Long establishmentId) {
         return CleaningTaskResponse.from(findTask(id, establishmentId));
+    }
+
+    /**
+     * Starts the cleaning. A manager can start any task; an employee, a task assigned to them or to nobody, which is
+     * then assigned to them.
+     */
+    @Transactional
+    public CleaningTaskResponse start(Long id, Long establishmentId, CurrentUser user) {
+        var task = findTask(id, establishmentId);
+        var employee = findCurrentEmployee(user, establishmentId);
+        if (!user.manager() && task.getAssignee() != null && !task.isAssignedTo(employee)) {
+            throw assignedToSomeoneElse(task);
+        }
+        task.start(employee, now());
+        return CleaningTaskResponse.from(task);
+    }
+
+    /**
+     * Ends the cleaning and marks the room as cleaned. A manager can end any task; an employee, a task assigned to
+     * them.
+     */
+    @Transactional
+    public CleaningTaskResponse complete(Long id, Long establishmentId, CurrentUser user) {
+        var task = findTask(id, establishmentId);
+        var employee = findCurrentEmployee(user, establishmentId);
+        if (!user.manager() && !task.isAssignedTo(employee)) {
+            throw assignedToSomeoneElse(task);
+        }
+        var now = now();
+        task.complete(now);
+        task.getRoom().markCleaned(now);
+        return CleaningTaskResponse.from(task);
+    }
+
+    /**
+     * The token says who the user is; their staff record must be in the establishment of the request too.
+     */
+    private Staff findCurrentEmployee(CurrentUser user, Long establishmentId) {
+        return staffRepository.findByUsernameAndEstablishmentId(user.username(), establishmentId)
+                .orElseThrow(() -> new AccessDeniedException("You are not an employee of this establishment"));
+    }
+
+    private static AccessDeniedException assignedToSomeoneElse(CleaningTask task) {
+        return new AccessDeniedException("Task " + task.getId() + " is assigned to someone else");
     }
 
     private CleaningTask findTask(Long id, Long establishmentId) {

@@ -53,4 +53,11 @@ public class Room {
     public Instant getLastCleanedAt() {
         return lastCleanedAt;
     }
+
+    /**
+     * Records that the room has just been cleaned: its cleaning task is done.
+     */
+    public void markCleaned(Instant cleanedAt) {
+        this.lastCleanedAt = cleanedAt;
+    }
 }
