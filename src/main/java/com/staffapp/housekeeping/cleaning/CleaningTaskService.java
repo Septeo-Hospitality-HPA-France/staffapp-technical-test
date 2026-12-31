@@ -3,6 +3,7 @@ package com.staffapp.housekeeping.cleaning;
 import com.staffapp.housekeeping.error.ConflictException;
 import com.staffapp.housekeeping.error.InvalidReferenceException;
 import com.staffapp.housekeeping.error.NotFoundException;
+import com.staffapp.housekeeping.pms.PmsNotifier;
 import com.staffapp.housekeeping.room.Room;
 import com.staffapp.housekeeping.room.RoomRepository;
 import com.staffapp.housekeeping.security.CurrentUser;
@@ -35,13 +36,15 @@ public class CleaningTaskService {
     private final CleaningTaskRepository taskRepository;
     private final RoomRepository roomRepository;
     private final StaffRepository staffRepository;
+    private final PmsNotifier pmsNotifier;
     private final Clock clock;
 
     public CleaningTaskService(CleaningTaskRepository taskRepository, RoomRepository roomRepository,
-            StaffRepository staffRepository, Clock clock) {
+            StaffRepository staffRepository, PmsNotifier pmsNotifier, Clock clock) {
         this.taskRepository = taskRepository;
         this.roomRepository = roomRepository;
         this.staffRepository = staffRepository;
+        this.pmsNotifier = pmsNotifier;
         this.clock = clock;
     }
 
@@ -115,8 +118,9 @@ public class CleaningTaskService {
     }
 
     /**
-     * Ends the cleaning and marks the room as cleaned. A manager can end any task; an employee, a task assigned to
-     * them.
+     * Ends the cleaning, marks the room as cleaned and tells the PMS, so that the reception can hand the keys over. The
+     * PMS is told once this transaction has committed (see {@link PmsNotifier}). A manager can end any task; an
+     * employee, a task assigned to them.
      */
     @Transactional
     public CleaningTaskResponse complete(Long id, Long establishmentId, CurrentUser user) {
@@ -128,6 +132,7 @@ public class CleaningTaskService {
         var now = now();
         task.complete(now);
         task.getRoom().markCleaned(now);
+        pmsNotifier.roomCleaned(task.getRoom().getId(), now);
         return CleaningTaskResponse.from(task);
     }
 
