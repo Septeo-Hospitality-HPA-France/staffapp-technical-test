@@ -44,16 +44,27 @@ public final class TestJwtFactory {
         if (user == null) {
             throw new IllegalArgumentException("Unknown demo user: " + username);
         }
+        return token(username, user.establishmentId(), user.role());
+    }
+
+    /**
+     * Returns a token valid for one hour with the given claims, to test tokens that do not match a demo user. A
+     * {@code null} establishment or role leaves the claim out.
+     */
+    public static String token(String subject, Long establishmentId, String role) {
         var now = Instant.now();
         var claims = JwtClaimsSet.builder()
-                .subject(username)
+                .subject(subject)
                 .issuedAt(now)
-                .expiresAt(now.plus(1, ChronoUnit.HOURS))
-                .claim(SecurityConfiguration.ESTABLISHMENT_CLAIM, user.establishmentId())
-                .claim(SecurityConfiguration.ROLE_CLAIM, user.role())
-                .build();
+                .expiresAt(now.plus(1, ChronoUnit.HOURS));
+        if (establishmentId != null) {
+            claims.claim(SecurityConfiguration.ESTABLISHMENT_CLAIM, establishmentId);
+        }
+        if (role != null) {
+            claims.claim(SecurityConfiguration.ROLE_CLAIM, role);
+        }
         var header = JwsHeader.with(MacAlgorithm.HS256).build();
-        return ENCODER.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
+        return ENCODER.encode(JwtEncoderParameters.from(header, claims.build())).getTokenValue();
     }
 
     public static void main(String[] args) {
