@@ -73,6 +73,17 @@ public class CleaningTaskService {
     }
 
     /**
+     * Assigns a task, or hands it over to another employee, as long as it is not done.
+     */
+    @PreAuthorize("hasRole('MANAGER')")
+    @Transactional
+    public CleaningTaskResponse assign(Long id, Long establishmentId, AssignCleaningTaskRequest request) {
+        var task = findTask(id, establishmentId);
+        task.assignTo(findEmployee(request.staffId(), establishmentId));
+        return CleaningTaskResponse.from(task);
+    }
+
+    /**
      * Starts the cleaning. A manager can start any task; an employee, a task assigned to them or to nobody, which is
      * then assigned to them.
      */

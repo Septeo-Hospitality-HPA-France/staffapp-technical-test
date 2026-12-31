@@ -8,6 +8,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -39,6 +40,14 @@ public class CleaningTaskController {
     @GetMapping("/{id}")
     public CleaningTaskResponse get(@PathVariable Long id) {
         return cleaningTaskService.get(id, CurrentEstablishment.getId());
+    }
+
+    /**
+     * Assigns a task, or hands it over to another employee. Managers only.
+     */
+    @PutMapping("/{id}/assignee")
+    public CleaningTaskResponse assign(@PathVariable Long id, @Valid @RequestBody AssignCleaningTaskRequest request) {
+        return cleaningTaskService.assign(id, CurrentEstablishment.getId(), request);
     }
 
     @PostMapping("/{id}/start")

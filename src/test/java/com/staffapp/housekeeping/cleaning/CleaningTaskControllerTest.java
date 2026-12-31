@@ -12,6 +12,7 @@ import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -293,13 +294,96 @@ class CleaningTaskControllerTest {
             plan("marc", ROOM_A01, TOMORROW, null, null).andExpect(status().isCreated());
         }
 
-        private ResultActions start(String username, long id) throws Exception {
-            return mockMvc.perform(post("/api/cleaning-tasks/{id}/start", id).with(as(username)));
+    }
+
+    @Nested
+    @DisplayName("Assigning a task later: PUT /api/cleaning-tasks/{id}/assignee")
+    class Assign {
+
+        @Test
+        @DisplayName("A manager assigns a task planned without assignee")
+        void aManagerAssignsATaskPlannedWithoutAssignee() throws Exception {
+            var id = planTask("marc", ROOM_A01, null);
+
+            assign("marc", id, ALICE)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.assignee.id").value(ALICE))
+                    .andExpect(jsonPath("$.assignee.firstName").value("Alice"));
         }
 
-        private ResultActions complete(String username, long id) throws Exception {
-            return mockMvc.perform(post("/api/cleaning-tasks/{id}/complete", id).with(as(username)));
+        @Test
+        @DisplayName("A manager hands a task in progress over to another employee, who can finish it")
+        void aManagerHandsATaskInProgressOver() throws Exception {
+            var id = planTask("marc", ROOM_A01, ALICE);
+            start("alice", id).andExpect(status().isOk());
+
+            assign("marc", id, BOB)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.assignee.id").value(BOB));
+            complete("alice", id).andExpect(status().isForbidden());
+            complete("bob", id).andExpect(status().isOk());
         }
+
+        @Test
+        @DisplayName("An employee cannot assign a task")
+        void anEmployeeCannotAssignATask() throws Exception {
+            var id = planTask("marc", ROOM_A01, null);
+
+            assign("alice", id, ALICE).andExpect(status().isForbidden());
+        }
+
+        @Test
+        @DisplayName("Cannot assign a task to an employee of another campsite")
+        void cannotAssignTheTaskToAnEmployeeOfAnotherCampsite() throws Exception {
+            var id = planTask("marc", ROOM_A01, null);
+
+            assign("marc", id, CLAIRE)
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.detail").value("Employee 4 not found"));
+        }
+
+        @Test
+        @DisplayName("A done task cannot be assigned anymore")
+        void aDoneTaskCannotBeAssignedAnymore() throws Exception {
+            var id = planTask("marc", ROOM_A01, ALICE);
+            start("alice", id).andExpect(status().isOk());
+            complete("alice", id).andExpect(status().isOk());
+
+            assign("marc", id, BOB).andExpect(status().isConflict());
+        }
+
+        @Test
+        @DisplayName("Another campsite cannot assign the task")
+        void anotherCampsiteCannotAssignTheTask() throws Exception {
+            var id = planTask("marc", ROOM_A01, null);
+
+            assign("nina", id, CLAIRE).andExpect(status().isNotFound());
+        }
+
+        @Test
+        @DisplayName("Rejects a request without employee")
+        void rejectsARequestWithoutEmployee() throws Exception {
+            var id = planTask("marc", ROOM_A01, null);
+
+            assign("marc", id, null)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value(containsString("staffId")));
+        }
+
+        private ResultActions assign(String username, long id, Long staffId) throws Exception {
+            return mockMvc.perform(put("/api/cleaning-tasks/{id}/assignee", id).with(as(username))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("""
+                            {"staffId": %s}""".formatted(staffId)));
+        }
+    }
+
+    private ResultActions start(String username, long id) throws Exception {
+        return mockMvc.perform(post("/api/cleaning-tasks/{id}/start", id).with(as(username)));
+    }
+
+    private ResultActions complete(String username, long id) throws Exception {
+        return mockMvc.perform(post("/api/cleaning-tasks/{id}/complete", id).with(as(username)));
     }
 
     private ResultActions plan(String username, Long roomId, LocalDate date, Long assigneeId, String comment)
