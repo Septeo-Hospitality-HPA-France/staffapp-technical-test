@@ -4,6 +4,7 @@ import static com.staffapp.housekeeping.ApiRequests.as;
 import static com.staffapp.housekeeping.DemoData.ALICE;
 import static com.staffapp.housekeeping.DemoData.BOB;
 import static com.staffapp.housekeeping.DemoData.CLAIRE;
+import static com.staffapp.housekeeping.DemoData.ESTABLISHMENT_A;
 import static com.staffapp.housekeeping.DemoData.ROOM_A01;
 import static com.staffapp.housekeeping.DemoData.ROOM_A02;
 import static com.staffapp.housekeeping.DemoData.ROOM_A03;
@@ -21,6 +22,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import com.staffapp.housekeeping.IntegrationTest;
+import com.staffapp.housekeeping.TestJwtFactory;
+import com.staffapp.housekeeping.tenant.TenantFilter;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -31,6 +34,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
@@ -315,6 +319,19 @@ class CleaningTaskControllerTest {
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.assignee.id").value(ALICE));
             complete("marc", id).andExpect(status().isOk());
+        }
+
+        @Test
+        @DisplayName("A valid token without a staff record in the campsite cannot start a task")
+        void aTokenWithoutAStaffRecordCannotStartATask() throws Exception {
+            var id = planTask("marc", ROOM_A01, null);
+
+            mockMvc.perform(post("/api/cleaning-tasks/{id}/start", id)
+                            .header(HttpHeaders.AUTHORIZATION,
+                                    "Bearer " + TestJwtFactory.token("ghost", ESTABLISHMENT_A, "STAFF"))
+                            .header(TenantFilter.ESTABLISHMENT_HEADER, ESTABLISHMENT_A))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.detail").value("You are not an employee of this establishment"));
         }
 
         @Test
