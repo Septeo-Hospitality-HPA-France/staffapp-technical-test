@@ -35,7 +35,7 @@ public class CleaningTaskController {
     @PostMapping
     public ResponseEntity<CleaningTaskResponse> plan(@Valid @RequestBody PlanCleaningTaskRequest request) {
         var task = cleaningTaskService.plan(CurrentEstablishment.getId(), request);
-        var location = ServletUriComponentsBuilder.fromCurrentRequest()
+        var location = ServletUriComponentsBuilder.fromCurrentRequestUri()
                 .path("/{id}")
                 .buildAndExpand(task.id())
                 .toUri();
@@ -65,6 +65,14 @@ public class CleaningTaskController {
     @PutMapping("/{id}/assignee")
     public CleaningTaskResponse assign(@PathVariable Long id, @Valid @RequestBody AssignCleaningTaskRequest request) {
         return cleaningTaskService.assign(id, CurrentEstablishment.getId(), request);
+    }
+
+    /**
+     * Cancels a task to do, planned by mistake for instance. Managers only.
+     */
+    @PostMapping("/{id}/cancel")
+    public CleaningTaskResponse cancel(@PathVariable Long id) {
+        return cleaningTaskService.cancel(id, CurrentEstablishment.getId());
     }
 
     @PostMapping("/{id}/start")

@@ -12,7 +12,8 @@ public record CleaningTaskResponse(
         String comment,
         Instant createdAt,
         Instant startedAt,
-        Instant doneAt) {
+        Instant doneAt,
+        Instant cancelledAt) {
 
     public record RoomSummary(Long id, String number) {
     }
@@ -35,6 +36,7 @@ public record CleaningTaskResponse(
                 task.getComment(),
                 task.getCreatedAt(),
                 task.getStartedAt(),
-                task.getDoneAt());
+                task.getDoneAt(),
+                task.getCancelledAt());
     }
 }

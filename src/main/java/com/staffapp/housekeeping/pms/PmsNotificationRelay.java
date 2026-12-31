@@ -9,12 +9,14 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Sends the pending notifications to the PMS, oldest first. Run every few seconds by {@link PmsRelayScheduling}.
+ * Sends the pending notifications to the PMS, the least attempted first, then the oldest. Run every few seconds by
+ * {@link PmsRelayScheduling}.
  * <p>
  * A notification is marked as sent once the PMS client has accepted it. One it could not send stays pending and is
- * sent again on the next run, without holding the others back. The PMS is never told about a cleaning that was not
- * committed, but may be told twice about the same one, if the application stops between sending a notification and
- * recording it as sent: room and time of cleaning identify a notification, so that the PMS can ignore a duplicate.
+ * sent again on a later run, after the notifications that were attempted fewer times: those the PMS keeps refusing do
+ * not hold the others back. The PMS is never told about a cleaning that was not committed, but may be told twice about
+ * the same one, if the application stops between sending a notification and recording it as sent: room and time of
+ * cleaning identify a notification, so that the PMS can ignore a duplicate.
  */
 @Component
 class PmsNotificationRelay {

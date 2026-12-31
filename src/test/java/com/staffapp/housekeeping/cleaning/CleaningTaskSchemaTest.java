@@ -40,7 +40,8 @@ class CleaningTaskSchemaTest {
         insert(ROOM_A01, TODAY, "TODO", null);
 
         assertThatThrownBy(() -> insert(ROOM_A01, TODAY.plusDays(3), "IN_PROGRESS", null))
-                .isInstanceOf(DuplicateKeyException.class);
+                .isInstanceOf(DuplicateKeyException.class)
+                .hasMessageContaining("uk_cleaning_task_open_room");
     }
 
     @Test
@@ -53,10 +54,19 @@ class CleaningTaskSchemaTest {
     }
 
     @Test
+    @DisplayName("Allows a new task on a room whose previous task was cancelled")
+    void allowsANewTaskOnceThePreviousOneIsCancelled() {
+        insert(ROOM_A01, TODAY, "CANCELLED", null);
+
+        assertThatCode(() -> insert(ROOM_A01, TODAY, "TODO", null)).doesNotThrowAnyException();
+    }
+
+    @Test
     @DisplayName("Rejects a room of another establishment")
     void rejectsARoomOfAnotherEstablishment() {
         assertThatThrownBy(() -> insert(ROOM_B01, TODAY, "TODO", null))
-                .isInstanceOf(DataIntegrityViolationException.class);
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("fk_cleaning_task_room");
     }
 
     @Test
@@ -65,14 +75,16 @@ class CleaningTaskSchemaTest {
         assertThatCode(() -> insert(ROOM_A01, TODAY, "DONE", ALICE)).doesNotThrowAnyException();
 
         assertThatThrownBy(() -> insert(ROOM_A01, TODAY, "TODO", CLAIRE))
-                .isInstanceOf(DataIntegrityViolationException.class);
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("fk_cleaning_task_assignee");
     }
 
     @Test
     @DisplayName("Rejects an unknown status")
     void rejectsAnUnknownStatus() {
-        assertThatThrownBy(() -> insert(ROOM_A01, TODAY, "CANCELLED", null))
-                .isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> insert(ROOM_A01, TODAY, "ARCHIVED", null))
+                .isInstanceOf(DataIntegrityViolationException.class)
+                .hasMessageContaining("ck_cleaning_task_status");
     }
 
     /**

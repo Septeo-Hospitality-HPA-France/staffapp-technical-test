@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.staffapp.housekeeping.DemoData;
 import com.staffapp.housekeeping.IntegrationTest;
 import com.staffapp.housekeeping.TestJwtFactory;
+import java.net.URI;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -55,6 +56,15 @@ class TenantFilterTest {
         mockMvc.perform(get("/api/rooms")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + TestJwtFactory.token("nina"))
                         .header(TenantFilter.ESTABLISHMENT_HEADER, DemoData.ESTABLISHMENT_A))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("Checks an encoded path too: /%61pi/rooms is routed to /api/rooms")
+    void checksAnEncodedPathToo() throws Exception {
+        mockMvc.perform(get(URI.create("/%61pi/rooms"))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + TestJwtFactory.token("alice"))
+                        .header(TenantFilter.ESTABLISHMENT_HEADER, DemoData.ESTABLISHMENT_B))
                 .andExpect(status().isForbidden());
     }
 

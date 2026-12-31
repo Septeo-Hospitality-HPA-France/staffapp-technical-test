@@ -31,7 +31,9 @@ public class CleaningTaskService {
 
     private static final String OPEN_TASK_INDEX = "uk_cleaning_task_open_room";
 
-    private static final Sort DAY_THEN_ROOM = Sort.by("scheduledDate", "room.number");
+    // A room can have several tasks on the same day (done or cancelled ones): the id keeps the order stable from page
+    // to page
+    private static final Sort DAY_THEN_ROOM = Sort.by("scheduledDate", "room.number", "id");
 
     private final CleaningTaskRepository taskRepository;
     private final RoomRepository roomRepository;
@@ -99,6 +101,18 @@ public class CleaningTaskService {
     public CleaningTaskResponse assign(Long id, Long establishmentId, AssignCleaningTaskRequest request) {
         var task = findTask(id, establishmentId);
         task.assignTo(findEmployee(request.staffId(), establishmentId));
+        return CleaningTaskResponse.from(task);
+    }
+
+    /**
+     * Cancels a task to do, planned by mistake for instance: the room can be planned again, and is neither marked as
+     * cleaned nor announced to the PMS. A task in progress or done cannot be cancelled.
+     */
+    @PreAuthorize("hasRole('MANAGER')")
+    @Transactional
+    public CleaningTaskResponse cancel(Long id, Long establishmentId) {
+        var task = findTask(id, establishmentId);
+        task.cancel(now());
         return CleaningTaskResponse.from(task);
     }
 

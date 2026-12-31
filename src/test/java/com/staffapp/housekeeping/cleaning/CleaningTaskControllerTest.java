@@ -4,6 +4,7 @@ import static com.staffapp.housekeeping.ApiRequests.as;
 import static com.staffapp.housekeeping.DemoData.ALICE;
 import static com.staffapp.housekeeping.DemoData.BOB;
 import static com.staffapp.housekeeping.DemoData.CLAIRE;
+import static com.staffapp.housekeeping.DemoData.ESTABLISHMENT_A;
 import static com.staffapp.housekeeping.DemoData.ROOM_A01;
 import static com.staffapp.housekeeping.DemoData.ROOM_A02;
 import static com.staffapp.housekeeping.DemoData.ROOM_A03;
@@ -21,6 +22,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import com.staffapp.housekeeping.IntegrationTest;
+import com.staffapp.housekeeping.TestJwtFactory;
+import com.staffapp.housekeeping.tenant.TenantFilter;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -31,6 +34,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
@@ -49,6 +53,7 @@ class CleaningTaskControllerTest {
 
     @BeforeEach
     void deleteTasks() {
+        jdbc.update("DELETE FROM pms_notification");
         jdbc.update("DELETE FROM cleaning_task");
         jdbc.update("UPDATE room SET last_cleaned_at = NULL");
     }
@@ -68,6 +73,20 @@ class CleaningTaskControllerTest {
                     .andExpect(jsonPath("$.date").value(TOMORROW.toString()))
                     .andExpect(jsonPath("$.assignee").value(nullValue()))
                     .andExpect(jsonPath("$.comment").value("Check the terrace"));
+        }
+
+        @Test
+        @DisplayName("The Location header points to the new task, without the query string of the request")
+        void theLocationHeaderPointsToTheNewTask() throws Exception {
+            var response = mockMvc.perform(post("/api/cleaning-tasks").queryParam("source", "app").with(as("marc"))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("""
+                                    {"roomId": %d, "date": "%s"}""".formatted(ROOM_A01, TOMORROW)))
+                    .andExpect(status().isCreated())
+                    .andReturn().getResponse();
+
+            long id = ((Number) JsonPath.read(response.getContentAsString(), "$.id")).longValue();
+            assertThat(response.getHeader("Location")).isEqualTo("http://localhost/api/cleaning-tasks/" + id);
         }
 
         @Test
@@ -92,6 +111,14 @@ class CleaningTaskControllerTest {
             plan("marc", ROOM_B01, TOMORROW, null, null)
                     .andExpect(status().isUnprocessableContent())
                     .andExpect(jsonPath("$.detail").value("Room 11 not found"));
+        }
+
+        @Test
+        @DisplayName("Cannot plan the cleaning of an unknown room")
+        void cannotPlanAnUnknownRoom() throws Exception {
+            plan("marc", 999L, TOMORROW, null, null)
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.detail").value("Room 999 not found"));
         }
 
         @Test
@@ -135,6 +162,24 @@ class CleaningTaskControllerTest {
             plan("marc", ROOM_A01, LocalDate.now().minusDays(1), null, null)
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.detail").value(containsString("date")));
+        }
+
+        @Test
+        @DisplayName("Accepts a day one year ahead, rejects the day after")
+        void acceptsADayOneYearAheadRejectsTheDayAfter() throws Exception {
+            var inOneYear = LocalDate.now().plusYears(1);
+
+            plan("marc", ROOM_A01, inOneYear, null, null).andExpect(status().isCreated());
+            plan("marc", ROOM_A02, inOneYear.plusDays(1), null, null)
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.detail").value("date: must be within one year from today"));
+        }
+
+        @Test
+        @DisplayName("Rejects an absurd day with a 400, not a server error")
+        void rejectsAnAbsurdDay() throws Exception {
+            plan("marc", ROOM_A01, LocalDate.of(10_000_000, 1, 1), null, null)
+                    .andExpect(status().isBadRequest());
         }
 
         @Test
@@ -277,12 +322,32 @@ class CleaningTaskControllerTest {
         }
 
         @Test
-        @DisplayName("Another campsite can neither start nor finish the task")
-        void anotherCampsiteCanNeitherStartNorFinishTheTask() throws Exception {
+        @DisplayName("A valid token without a staff record in the campsite cannot start a task")
+        void aTokenWithoutAStaffRecordCannotStartATask() throws Exception {
+            var id = planTask("marc", ROOM_A01, null);
+
+            mockMvc.perform(post("/api/cleaning-tasks/{id}/start", id)
+                            .header(HttpHeaders.AUTHORIZATION,
+                                    "Bearer " + TestJwtFactory.token("ghost", ESTABLISHMENT_A, "STAFF"))
+                            .header(TenantFilter.ESTABLISHMENT_HEADER, ESTABLISHMENT_A))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.detail").value("You are not an employee of this establishment"));
+        }
+
+        @Test
+        @DisplayName("Another campsite cannot start the task")
+        void anotherCampsiteCannotStartTheTask() throws Exception {
             var id = planTask("marc", ROOM_A01, null);
 
             start("claire", id).andExpect(status().isNotFound());
+        }
+
+        @Test
+        @DisplayName("Another campsite cannot finish the task")
+        void anotherCampsiteCannotFinishTheTask() throws Exception {
+            var id = planTask("marc", ROOM_A01, null);
             start("alice", id).andExpect(status().isOk());
+
             complete("nina", id).andExpect(status().isNotFound());
         }
 
@@ -381,6 +446,66 @@ class CleaningTaskControllerTest {
     }
 
     @Nested
+    @DisplayName("Cancelling a task planned by mistake: POST /api/cleaning-tasks/{id}/cancel")
+    class Cancel {
+
+        @Test
+        @DisplayName("A manager cancels a task to do, and the room can be planned again")
+        void aManagerCancelsATaskToDo() throws Exception {
+            var id = planTask("marc", ROOM_A01, ALICE);
+
+            cancel("marc", id)
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("CANCELLED"))
+                    .andExpect(jsonPath("$.cancelledAt").isNotEmpty());
+            plan("marc", ROOM_A01, TOMORROW, null, null).andExpect(status().isCreated());
+        }
+
+        @Test
+        @DisplayName("Cancelling neither marks the room as cleaned nor tells the PMS")
+        void cancellingNeitherMarksTheRoomAsCleanedNorTellsThePms() throws Exception {
+            var id = planTask("marc", ROOM_A01, ALICE);
+
+            cancel("marc", id).andExpect(status().isOk());
+
+            mockMvc.perform(get("/api/rooms/{id}", ROOM_A01).with(as("alice")))
+                    .andExpect(jsonPath("$.lastCleanedAt").value(nullValue()));
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM pms_notification", Long.class)).isZero();
+        }
+
+        @Test
+        @DisplayName("An employee cannot cancel a task")
+        void anEmployeeCannotCancelATask() throws Exception {
+            var id = planTask("marc", ROOM_A01, ALICE);
+
+            cancel("alice", id).andExpect(status().isForbidden());
+        }
+
+        @Test
+        @DisplayName("A task in progress cannot be cancelled")
+        void aTaskInProgressCannotBeCancelled() throws Exception {
+            var id = planTask("marc", ROOM_A01, ALICE);
+            start("alice", id).andExpect(status().isOk());
+
+            cancel("marc", id)
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.detail").value(containsString("its status is IN_PROGRESS, expected TODO")));
+        }
+
+        @Test
+        @DisplayName("Another campsite cannot cancel the task")
+        void anotherCampsiteCannotCancelTheTask() throws Exception {
+            var id = planTask("marc", ROOM_A01, null);
+
+            cancel("nina", id).andExpect(status().isNotFound());
+        }
+
+        private ResultActions cancel(String username, long id) throws Exception {
+            return mockMvc.perform(post("/api/cleaning-tasks/{id}/cancel", id).with(as(username)));
+        }
+    }
+
+    @Nested
     @DisplayName("Seeing the day's work: GET /api/cleaning-tasks")
     class ListTasks {
 
@@ -397,6 +522,19 @@ class CleaningTaskControllerTest {
                     .andExpect(jsonPath("$.items[0].room.number").value("A01"))
                     .andExpect(jsonPath("$.items[0].assignee.firstName").value("Alice"))
                     .andExpect(jsonPath("$.items[1].room.number").value("A03"));
+        }
+
+        @Test
+        @DisplayName("Lists the tasks of the same room and day in the order they were planned")
+        void listsTheTasksOfTheSameRoomAndDayInTheOrderTheyWerePlanned() throws Exception {
+            var first = planTask("marc", ROOM_A01, ALICE);
+            start("alice", first).andExpect(status().isOk());
+            complete("alice", first).andExpect(status().isOk());
+            var second = planTask("marc", ROOM_A01, ALICE);
+
+            mockMvc.perform(get("/api/cleaning-tasks").param("date", TOMORROW.toString()).with(as("alice")))
+                    .andExpect(jsonPath("$.items[0].id").value(first))
+                    .andExpect(jsonPath("$.items[1].id").value(second));
         }
 
         @Test
