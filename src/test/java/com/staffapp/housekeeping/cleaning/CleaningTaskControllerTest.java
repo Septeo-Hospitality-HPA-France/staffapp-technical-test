@@ -110,6 +110,14 @@ class CleaningTaskControllerTest {
         }
 
         @Test
+        @DisplayName("Cannot plan the cleaning of an unknown room")
+        void cannotPlanAnUnknownRoom() throws Exception {
+            plan("marc", 999L, TOMORROW, null, null)
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.detail").value("Room 999 not found"));
+        }
+
+        @Test
         @DisplayName("Cannot assign the task to an employee of another campsite")
         void cannotAssignAnEmployeeOfAnotherCampsite() throws Exception {
             plan("marc", ROOM_A01, TOMORROW, CLAIRE, null)
@@ -310,12 +318,19 @@ class CleaningTaskControllerTest {
         }
 
         @Test
-        @DisplayName("Another campsite can neither start nor finish the task")
-        void anotherCampsiteCanNeitherStartNorFinishTheTask() throws Exception {
+        @DisplayName("Another campsite cannot start the task")
+        void anotherCampsiteCannotStartTheTask() throws Exception {
             var id = planTask("marc", ROOM_A01, null);
 
             start("claire", id).andExpect(status().isNotFound());
+        }
+
+        @Test
+        @DisplayName("Another campsite cannot finish the task")
+        void anotherCampsiteCannotFinishTheTask() throws Exception {
+            var id = planTask("marc", ROOM_A01, null);
             start("alice", id).andExpect(status().isOk());
+
             complete("nina", id).andExpect(status().isNotFound());
         }
 

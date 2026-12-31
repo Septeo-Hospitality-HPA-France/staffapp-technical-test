@@ -56,11 +56,25 @@ public final class TestJwtFactory {
      * {@code null} establishment or role leaves the claim out.
      */
     public static String token(String subject, Long establishmentId, String role) {
-        var now = Instant.now();
+        return token(subject, establishmentId, role, Instant.now());
+    }
+
+    /**
+     * Returns a token of a demo user that expired an hour ago.
+     */
+    public static String expiredToken(String username) {
+        var user = user(username);
+        return token(username, user.establishmentId(), user.role(), Instant.now().minus(2, ChronoUnit.HOURS));
+    }
+
+    /**
+     * Returns a token issued at the given time, valid for one hour.
+     */
+    private static String token(String subject, Long establishmentId, String role, Instant issuedAt) {
         var claims = JwtClaimsSet.builder()
                 .subject(subject)
-                .issuedAt(now)
-                .expiresAt(now.plus(1, ChronoUnit.HOURS));
+                .issuedAt(issuedAt)
+                .expiresAt(issuedAt.plus(1, ChronoUnit.HOURS));
         if (establishmentId != null) {
             claims.claim(SecurityConfiguration.ESTABLISHMENT_CLAIM, establishmentId);
         }
